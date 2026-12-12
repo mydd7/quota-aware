@@ -1,13 +1,13 @@
 {
   "name": "quota-aware",
   "version": "0.1.0",
-  "description": "Claude Code hook that reports real 5h and weekly quota usage to the model on every prompt",
+  "description": "Show session and weekly usage and reset times in Claude Code.",
   "type": "module",
   "bin": {
     "quota-aware": "bin/check.mjs"
   },
   "scripts": {
-    "test": "node --test \"tests/**/*.test.mjs\"",
+    "test": "node --test",
     "check": "node bin/check.mjs",
     "install-hook": "node install.mjs"
   },

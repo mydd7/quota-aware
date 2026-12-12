@@ -10,19 +10,34 @@ const command = `node "${hookPath}"`;
 
 const settingsPath = path.join(os.homedir(), ".claude", "settings.json");
 
-const settings = fs.existsSync(settingsPath)
-  ? JSON.parse(fs.readFileSync(settingsPath, "utf8"))
-  : {};
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
 
-const hooks = settings.hooks ?? {};
-const existing = hooks.UserPromptSubmit ?? [];
+function readSettings() {
+  if (!fs.existsSync(settingsPath)) return {};
+  const contents = fs.readFileSync(settingsPath, "utf8");
+  try {
+    return JSON.parse(contents);
+  } catch {
+    throw new Error(`Invalid JSON in ${settingsPath}. No settings were changed.`);
+  }
+}
+
+const settings = readSettings();
+const { hooks = {} } = settings ?? {};
+const { UserPromptSubmit: existing = [] } = hooks ?? {};
+
+if (!isObject(settings) || !isObject(hooks) || !Array.isArray(existing)) {
+  throw new Error("Unexpected settings or hook format. No settings were changed.");
+}
 
 const alreadyInstalled = existing.some((entry) =>
-  (entry.hooks ?? []).some((hook) => typeof hook.command === "string" && hook.command.includes("quota-aware"))
+  Array.isArray(entry?.hooks) && entry.hooks.some((hook) => hook?.command === command)
 );
 
 if (alreadyInstalled) {
-  console.log("already installed, nothing to do");
+  console.log("This hook is already installed.");
   process.exit(0);
 }
 
@@ -39,12 +54,11 @@ const updated = {
 
 if (fs.existsSync(settingsPath)) {
   fs.copyFileSync(settingsPath, `${settingsPath}.bak`);
-  console.log(`backup written to ${settingsPath}.bak`);
+  console.log(`Saved a backup to ${settingsPath}.bak`);
 } else {
   fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
 }
 
 fs.writeFileSync(settingsPath, `${JSON.stringify(updated, null, 2)}\n`);
 
-console.log(`installed into ${settingsPath}`);
-console.log("restart Claude Code for the hook to take effect");
+console.log(`Added the hook to ${settingsPath}. Restart Claude Code to use it.`);
