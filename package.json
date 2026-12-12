@@ -1,6 +1,6 @@
 {
   "name": "quota-aware",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A Claude Code hook that shows five-hour and weekly usage alongside reset times",
   "type": "module",
   "bin": {
