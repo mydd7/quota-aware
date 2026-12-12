@@ -51,10 +51,23 @@ test("stale cache past the bound is dropped", () => {
 });
 
 test("malformed cache is neither fresh nor servable", () => {
-  for (const bad of [null, undefined, {}, { at: "nope" }, { data: {} }]) {
+  for (const bad of [
+    null, undefined, {}, { at: "nope" }, { data: {} },
+    { at: NOW }, { at: NOW, data: {} }, { at: NOW, data: { five_hour: { utilization: NaN } } },
+    { ...cache(), at: NaN }, { ...cache(), at: Infinity }, cache({ ageMinutes: -1 })
+  ]) {
     assert.equal(isCacheFresh(bad, NOW), false);
     assert.equal(isCacheServable(bad, NOW), false);
   }
+});
+
+test("a weekly reading alone is enough and TTL boundaries are exclusive", () => {
+  const cached = cache();
+  delete cached.data.five_hour;
+  assert.equal(isCacheFresh(cached, NOW), true);
+  assert.equal(isCacheFresh(cache({ ageMinutes: 10 }), NOW), false);
+  assert.equal(isCacheServable(cache({ ageMinutes: 30 }), NOW), false);
+  assert.equal(isCacheServable(cache({ sessionResetOffsetMinutes: 0 }), NOW), false);
 });
 
 test("unparseable reset falls back to age", () => {

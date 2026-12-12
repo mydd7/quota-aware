@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { hasCurrentUsage } from "./windows.mjs";
 
 const ENDPOINT = "https://api.anthropic.com/api/oauth/usage";
 const CACHE_FILE = path.join(os.tmpdir(), "quota-aware-cache.json");
@@ -49,23 +50,18 @@ function readCache() {
   }
 }
 
-function hasExpiredWindow(data, now) {
-  return [data?.five_hour, data?.seven_day].some((window) => {
-    const resetsAt = window?.resets_at ? new Date(window.resets_at).getTime() : NaN;
-    return !Number.isNaN(resetsAt) && resetsAt <= now;
-  });
+function usableCache(cached, now, maxAge) {
+  if (!Number.isFinite(cached?.at)) return false;
+  const age = now - cached.at;
+  return age >= 0 && age < maxAge && hasCurrentUsage(cached.data, now);
 }
 
 export function isCacheFresh(cached, now = Date.now()) {
-  if (!cached || typeof cached.at !== "number") return false;
-  if (now - cached.at >= CACHE_TTL_MS) return false;
-  return !hasExpiredWindow(cached.data, now);
+  return usableCache(cached, now, CACHE_TTL_MS);
 }
 
 export function isCacheServable(cached, now = Date.now()) {
-  if (!cached || typeof cached.at !== "number") return false;
-  if (now - cached.at >= MAX_STALE_MS) return false;
-  return !hasExpiredWindow(cached.data, now);
+  return usableCache(cached, now, MAX_STALE_MS);
 }
 
 function writeCache(entry) {
@@ -75,9 +71,12 @@ function writeCache(entry) {
 }
 
 export function cooldownUntil(retryAfterHeader, now = Date.now()) {
-  const seconds = Number.parseInt(retryAfterHeader ?? "", 10);
-  const advised = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0;
-  return now + Math.max(advised, MIN_COOLDOWN_MS);
+  const value = String(retryAfterHeader ?? "").trim();
+  const earliest = now + MIN_COOLDOWN_MS;
+  let until;
+  if (/^\d+$/.test(value)) until = now + Number(value) * 1000;
+  else if (/^[A-Za-z]{3}, /.test(value)) until = Date.parse(value);
+  return Number.isSafeInteger(until) ? Math.max(earliest, until) : earliest;
 }
 
 export function isCoolingDown(cached, now = Date.now()) {
@@ -97,7 +96,7 @@ async function fetchUsage(token) {
       signal: controller.signal,
     });
     if (res.status === 429) {
-      return { data: null, retryAfter: res.headers.get("retry-after") };
+      return { data: null, retryAfter: res.headers.get("retry-after") ?? "" };
     }
     if (!res.ok) return { data: null, retryAfter: null };
     return { data: await res.json(), retryAfter: null };
@@ -117,7 +116,7 @@ export async function getUsage({ force = false, now = Date.now() } = {}) {
 
   if (token && !blocked) {
     const { data, retryAfter } = await fetchUsage(token);
-    if (data) {
+    if (hasCurrentUsage(data, now)) {
       writeCache({ at: now, data });
       return { data, stale: false };
     }

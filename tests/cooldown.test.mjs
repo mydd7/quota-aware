@@ -39,3 +39,10 @@ test("no marker means no cooldown", () => {
 test("cooldown counts without prior data", () => {
   assert.equal(isCoolingDown({ cooldownUntil: NOW + MINUTE }, NOW), true);
 });
+
+test("an HTTP-date is honored without accepting partially numeric delays", () => {
+  assert.equal(cooldownUntil(new Date(NOW + 7 * MINUTE).toUTCString(), NOW), NOW + 7 * MINUTE);
+  for (const value of ["600ms", "600 seconds", "200.5", "1e9", "9".repeat(400)]) {
+    assert.equal(cooldownUntil(value, NOW), NOW + 3 * MINUTE);
+  }
+});
