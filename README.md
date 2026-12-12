@@ -1,95 +1,39 @@
 # quota-aware
 
-Claude Code hook that puts your real 5h and weekly quota usage into the model's context on every prompt.
+A small Claude Code hook that adds your five-hour and weekly usage to each prompt. The numbers come from your account, so they include time spent in other sessions and on other devices.
 
-Other tools estimate the 5h block from the local JSONL transcripts and drift (measured 2h off on the reset time). This reads what the server returns, the same numbers `/usage` shows.
-
-Past 80% it also injects instructions to sequence work around the reset: front-load research and planning, don't start edits that can't land before the cut, leave a resumable state, resume after. It does not tell the model to throttle.
-
-## Setup
-
-1. Node 18+, Claude Code logged in with OAuth (not an API key).
-
-2. Check it can read the quota:
-
+```text
+session (5h): 59% used, resets in 3h42 (03:59 PM) | week (7d): 53% used, resets in 9h42 (09:59 PM)
 ```
+
+At 80% of the five-hour limit, or earlier if the service sends a warning, the hook adds a short reminder to leave a note about unfinished work. It also mentions extra usage when the service reports whether it's enabled.
+
+## Try it
+
+You'll need Node.js 18 or newer and a signed-in Claude Code account. No npm dependencies are required.
+
+```sh
 git clone https://github.com/mydd7/quota-aware
 cd quota-aware
 node bin/check.mjs
 ```
 
-Output:
+The check prints the same text the hook would add. If it looks right, run `node install.mjs` and restart Claude Code.
 
-```
-session (5h): 59% used, resets in 3h42 (03:59 PM) | week (7d): 53% used, resets in 9h42 (09:59 PM)
-```
+The installer adds a `UserPromptSubmit` hook to `~/.claude/settings.json`. It saves the previous file as `settings.json.bak` and leaves other hooks in place. Keep the checkout where it is. The command points to `bin/hook.mjs` in that directory.
 
-3. Install the hook:
+## When the numbers change
 
-```
-node install.mjs
-```
+A reading lasts up to ten minutes. If either usage window resets sooner, the hook discards the old reading. Set `QUOTA_AWARE_TZ` to a time zone such as `Europe/Paris` to change the reset clock. The default is your local time.
 
-Backs up `~/.claude/settings.json` to `.bak`, idempotent. Manual equivalent:
+The usage endpoint is undocumented and can change. If it stops responding, the hook can show a cached reading less than 30 minutes old, clearly marked as stale. With no usable reading it adds nothing to the prompt. After a rate limit, it waits at least three minutes before trying again.
 
-```json
-{
-  "hooks": {
-    "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "node \"/absolute/path/to/quota-aware/bin/hook.mjs\"", "timeout": 10 }] }
-    ]
-  }
-}
-```
+## Remove it
 
-4. Restart Claude Code.
-
-## Uninstall
-
-Remove the `UserPromptSubmit` entry from `~/.claude/settings.json`, or restore the `.bak`.
-
-## How it works
-
-```
-GET https://api.anthropic.com/api/oauth/usage
-Authorization: Bearer <token>
-anthropic-beta: oauth-2025-04-20
-```
-
-Response is cached 10 min in the temp dir. Hit ~65ms, miss ~250ms.
-
-- Cache is dropped as soon as a cached `resets_at` passes, so it never reports 96% on a window that already reset.
-- 429 backs off, honours `retry-after`, 3 min floor.
-- When the endpoint is down, cached data is served up to 30 min old and labelled stale. Past that, nothing.
-
-Costs ~30 tokens per prompt, ~150 past 80%.
-
-## Token
-
-Read from `~/.claude/.credentials.json`, the macOS keychain, or `$QUOTA_AWARE_TOKEN`. Sent only to api.anthropic.com. Never logged, never written to the cache.
-
-## Failure
-
-Fails silent. No token, endpoint down, rate limited, unexpected shape, or 5s timeout all give no output and exit 0.
-
-## Config
-
-`QUOTA_AWARE_TZ` sets the timezone for reset times (IANA name, defaults to system).
-
-`QUOTA_AWARE_TOKEN` overrides credential lookup.
-
-## Notes
-
-The endpoint is beta and undocumented. It can change.
-
-Figures are account-wide, so usage from the web app and other machines is included.
+Remove only the entry that points to this checkout's `bin/hook.mjs` from `hooks.UserPromptSubmit`, then restart Claude Code. Restoring the entire backup would also undo any later settings changes.
 
 ## Tests
 
-```
-npm test
-```
+Run `npm test`. The installer tests use temporary home directories.
 
-## License
-
-MIT
+[MIT license](LICENSE)
