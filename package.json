@@ -1,7 +1,7 @@
 {
   "name": "quota-aware",
   "version": "0.1.0",
-  "description": "Show session and weekly usage and reset times in Claude Code.",
+  "description": "A Claude Code hook that shows five-hour and weekly usage alongside reset times",
   "type": "module",
   "bin": {
     "quota-aware": "bin/check.mjs"
